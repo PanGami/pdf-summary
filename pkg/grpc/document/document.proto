@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package document;
+
+option go_package = "./pkg/grpc";
+
+import "google/protobuf/timestamp.proto";
+
+message Document {
+    string id = 1;
+    string filename = 2;
+    string status = 3;
+    string summary = 4;
+    google.protobuf.Timestamp created_at = 5;
+    google.protobuf.Timestamp updated_at = 6;
+}
+
+message CreateDocumentRequest {
+    string filename = 1;
+}
+
+message CreateDocumentResponse {
+    string id = 1;
+}
+
+message GetDocumentRequest {
+    string id = 1;
+}
+
+message GetDocumentResponse {
+    Document document = 1;
+}
+
+message UpdateDocumentResultRequest {
+    string id = 1;
+    string status = 2;
+    string summary = 3;
+}
+
+message UpdateDocumentResultResponse {}
+
+service DocumentService {
+    rpc CreateDocument(CreateDocumentRequest) returns (CreateDocumentResponse) {}
+    rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse) {}
+    rpc UpdateDocumentResult(UpdateDocumentResultRequest) returns (UpdateDocumentResultResponse) {}
+}

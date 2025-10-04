@@ -1,0 +1,96 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres_db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: kognisi_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # PATH DIUPDATE: Sekarang menunjuk ke dalam folder deployments dari root
+      - ./deployments/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d kognisi_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
+
+  rabbitmq:
+    image: rabbitmq:3.12-management-alpine
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+        test: rabbitmq-diagnostics -q ping
+        interval: 10s
+        timeout: 5s
+        retries: 5
+    restart: always
+
+  document-service:
+    build:
+      # CONTEXT DIUPDATE: '.' berarti direktori saat ini (root)
+      context: .
+      dockerfile: ./deployments/Dockerfile.document-service
+    container_name: document_service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "50051:50051"
+    environment:
+      - DATABASE_URL=postgres://user:password@postgres:5432/kognisi_db?sslmode=disable
+      - GRPC_PORT=50051
+    restart: always
+
+  processor-service:
+    build:
+      # CONTEXT DIUPDATE
+      context: .
+      dockerfile: ./deployments/Dockerfile.processor-service
+    container_name: processor_service
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      document-service:
+        condition: service_started
+    volumes:
+      - shared_uploads:/uploads
+    environment:
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+      - DOCUMENT_SERVICE_GRPC_ADDR=document-service:50051
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    restart: always
+
+  api-gateway:
+    build:
+      # CONTEXT DIUPDATE
+      context: .
+      dockerfile: ./deployments/Dockerfile.api-gateway
+    container_name: api_gateway
+    depends_on:
+      - rabbitmq
+      - document-service
+    ports:
+      - "8080:8080"
+    volumes:
+      - shared_uploads:/uploads
+    environment:
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+      - DOCUMENT_SERVICE_GRPC_ADDR=document-service:50051
+      - SERVER_PORT=8080
+    restart: always
+
+volumes:
+  postgres_data:
+  shared_uploads:
